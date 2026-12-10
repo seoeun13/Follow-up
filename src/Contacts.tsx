@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase, type Contact } from './supabase'
+import { useI18n, type MsgKey } from './i18n'
 
 const OVERDUE_DAYS = 3
 
@@ -28,17 +29,20 @@ function sortContacts(list: Contact[]): Contact[] {
   })
 }
 
+type Err = { key: MsgKey; detail: string }
+
 export default function Contacts() {
+  const { t } = useI18n()
   const [contacts, setContacts] = useState<Contact[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<Err | null>(null)
 
   const [name, setName] = useState('')
   const [metAt, setMetAt] = useState('')
   const [note, setNote] = useState('')
   const [linkedin, setLinkedin] = useState('')
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<Err | null>(null)
 
   useEffect(() => {
     supabase
@@ -48,7 +52,7 @@ export default function Contacts() {
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
         setLoading(false)
-        if (error) setLoadError(`목록을 불러오지 못했습니다: ${error.message}`)
+        if (error) setLoadError({ key: 'loadError', detail: error.message })
         else setContacts(data as Contact[])
       })
   }, [])
@@ -71,7 +75,7 @@ export default function Contacts() {
       .select()
       .single()
     setSaving(false)
-    if (error) return setSaveError(`저장하지 못했습니다: ${error.message}`)
+    if (error) return setSaveError({ key: 'saveError', detail: error.message })
     setContacts((prev) => [data as Contact, ...prev])
     setName('')
     setMetAt('')
@@ -85,7 +89,7 @@ export default function Contacts() {
     const { error } = await supabase.from('contacts').update({ followed_up: next }).eq('id', c.id)
     if (error) {
       setContacts((prev) => prev.map((x) => (x.id === c.id ? { ...x, followed_up: !next } : x)))
-      setLoadError(`변경하지 못했습니다: ${error.message}`)
+      setLoadError({ key: 'toggleError', detail: error.message })
     }
   }
 
@@ -94,26 +98,26 @@ export default function Contacts() {
   return (
     <>
       <form className="card form" onSubmit={onSave}>
-        <input placeholder="이름 *" value={name} onChange={(e) => setName(e.target.value)} required />
-        <input placeholder="만난 곳" value={metAt} onChange={(e) => setMetAt(e.target.value)} />
-        <input placeholder="메모 한 줄" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input placeholder={t('name')} value={name} onChange={(e) => setName(e.target.value)} required />
+        <input placeholder={t('metAt')} value={metAt} onChange={(e) => setMetAt(e.target.value)} />
+        <input placeholder={t('note')} value={note} onChange={(e) => setNote(e.target.value)} />
         <input
           type="url"
-          placeholder="LinkedIn URL (선택)"
+          placeholder={t('linkedin')}
           value={linkedin}
           onChange={(e) => setLinkedin(e.target.value)}
         />
-        {saveError && <p className="error">{saveError}</p>}
+        {saveError && <p className="error">{t(saveError.key)}: {saveError.detail}</p>}
         <button type="submit" disabled={saving || !name.trim()}>
-          {saving ? '저장 중…' : '저장'}
+          {saving ? t('saving') : t('save')}
         </button>
       </form>
 
-      {loadError && <p className="error">{loadError}</p>}
+      {loadError && <p className="error">{t(loadError.key)}: {loadError.detail}</p>}
       {loading ? (
-        <p className="muted">불러오는 중…</p>
+        <p className="muted">{t('loading')}</p>
       ) : sorted.length === 0 && !loadError ? (
-        <p className="muted">아직 기록한 사람이 없습니다.</p>
+        <p className="muted empty">{t('empty')}</p>
       ) : (
         <ul className="list">
           {sorted.map((c) => {
@@ -123,7 +127,7 @@ export default function Contacts() {
                 <div className="contact-body">
                   <div className="contact-top">
                     <strong>{c.name}</strong>
-                    {overdue && <span className="badge">팔로업 필요</span>}
+                    {overdue && <span className="badge">⚠ {t('needsFollowUp')}</span>}
                   </div>
                   <div className="muted small">
                     {c.met_date.slice(0, 10)}
@@ -140,8 +144,8 @@ export default function Contacts() {
                   className={`check${c.followed_up ? ' on' : ''}`}
                   onClick={() => toggle(c)}
                   aria-pressed={c.followed_up}
-                  aria-label={c.followed_up ? '팔로업 완료 취소' : '팔로업 완료로 표시'}
-                  title={c.followed_up ? '팔로업 완료' : '팔로업 안 함'}
+                  aria-label={c.followed_up ? t('unmarkDone') : t('markDone')}
+                  title={c.followed_up ? t('done') : t('notDone')}
                 >
                   ✓
                 </button>

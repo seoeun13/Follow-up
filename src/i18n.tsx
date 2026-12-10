@@ -1,0 +1,91 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+
+export type Lang = 'ko' | 'en'
+
+const dict = {
+  ko: {
+    loading: '불러오는 중…',
+    logout: '로그아웃',
+    switchLang: 'EN',
+    switchLangLabel: 'Switch to English',
+    configError: 'VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY 환경변수가 설정되지 않았습니다.',
+    email: '이메일',
+    password: '비밀번호 (6자 이상)',
+    signIn: '로그인',
+    signUp: '회원가입',
+    checkEmail: '확인 메일을 보냈습니다. 메일 인증 후 로그인해 주세요.',
+    authError: '인증에 실패했습니다',
+    name: '이름 *',
+    metAt: '만난 곳',
+    note: '메모 한 줄',
+    linkedin: 'LinkedIn URL (선택)',
+    save: '저장',
+    saving: '저장 중…',
+    saveError: '저장하지 못했습니다',
+    loadError: '목록을 불러오지 못했습니다',
+    toggleError: '변경하지 못했습니다',
+    empty: '아직 기록한 사람이 없습니다.',
+    needsFollowUp: '팔로업 필요',
+    markDone: '팔로업 완료로 표시',
+    unmarkDone: '팔로업 완료 취소',
+    done: '팔로업 완료',
+    notDone: '팔로업 안 함',
+  },
+  en: {
+    loading: 'Loading…',
+    logout: 'Log out',
+    switchLang: '한국어',
+    switchLangLabel: '한국어로 전환',
+    configError: 'VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY environment variables are not set.',
+    email: 'Email',
+    password: 'Password (6+ characters)',
+    signIn: 'Log in',
+    signUp: 'Sign up',
+    checkEmail: 'We sent a confirmation email. Please verify it, then log in.',
+    authError: 'Authentication failed',
+    name: 'Name *',
+    metAt: 'Where you met',
+    note: 'One-line note',
+    linkedin: 'LinkedIn URL (optional)',
+    save: 'Save',
+    saving: 'Saving…',
+    saveError: "Couldn't save",
+    loadError: "Couldn't load the list",
+    toggleError: "Couldn't update",
+    empty: 'No one recorded yet.',
+    needsFollowUp: 'Follow up',
+    markDone: 'Mark as followed up',
+    unmarkDone: 'Unmark followed up',
+    done: 'Followed up',
+    notDone: 'Not followed up',
+  },
+} as const
+
+export type MsgKey = keyof (typeof dict)['ko']
+
+const STORAGE_KEY = 'followup.lang'
+
+function initialLang(): Lang {
+  const saved = localStorage.getItem(STORAGE_KEY)
+  if (saved === 'ko' || saved === 'en') return saved
+  return navigator.language.toLowerCase().startsWith('ko') ? 'ko' : 'en'
+}
+
+type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (k: MsgKey) => string }
+const I18nContext = createContext<Ctx | null>(null)
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLang] = useState<Lang>(initialLang)
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, lang)
+    document.documentElement.lang = lang
+  }, [lang])
+  const t = (k: MsgKey) => dict[lang][k]
+  return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>
+}
+
+export function useI18n() {
+  const ctx = useContext(I18nContext)
+  if (!ctx) throw new Error('useI18n must be used inside I18nProvider')
+  return ctx
+}
