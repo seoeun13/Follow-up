@@ -1,22 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase, type Contact } from './supabase'
 import { useI18n, type MsgKey } from './i18n'
+import { daysSince, todayLocal } from './dates'
+import ContactCard, { type ContactEdit } from './ContactCard'
 
 const OVERDUE_DAYS = 3
-
-function todayLocal(): string {
-  const d = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-function daysSince(dateStr: string): number {
-  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number)
-  const met = new Date(y, m - 1, d)
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  return Math.round((today.getTime() - met.getTime()) / 86_400_000)
-}
 
 const isOverdue = (c: Contact) => !c.followed_up && daysSince(c.met_date) > OVERDUE_DAYS
 
@@ -24,6 +12,8 @@ function sortContacts(list: Contact[]): Contact[] {
   return [...list].sort((a, b) => {
     const o = Number(isOverdue(b)) - Number(isOverdue(a))
     if (o !== 0) return o
+    const p = Number(b.is_priority) - Number(a.is_priority)
+    if (p !== 0) return p
     if (a.met_date !== b.met_date) return a.met_date < b.met_date ? 1 : -1
     return a.created_at < b.created_at ? 1 : -1
   })
@@ -35,12 +25,15 @@ export default function Contacts() {
   const { t } = useI18n()
   const [contacts, setContacts] = useState<Contact[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<Err | null>(null)
+  const [listError, setListError] = useState<Err | null>(null)
+  const [priorityOnly, setPriorityOnly] = useState(false)
 
   const [name, setName] = useState('')
   const [metAt, setMetAt] = useState('')
   const [note, setNote] = useState('')
   const [linkedin, setLinkedin] = useState('')
+  const [metDate, setMetDate] = useState(todayLocal)
+  const [isPriority, setIsPriority] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<Err | null>(null)
 
@@ -52,14 +45,17 @@ export default function Contacts() {
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
         setLoading(false)
-        if (error) setLoadError({ key: 'loadError', detail: error.message })
+        if (error) setListError({ key: 'loadError', detail: error.message })
         else setContacts(data as Contact[])
       })
   }, [])
 
+  const patchLocal = (id: string, fields: Partial<Contact>) =>
+    setContacts((prev) => prev.map((x) => (x.id === id ? { ...x, ...fields } : x)))
+
   async function onSave(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim() || !metDate) return
     setSaving(true)
     setSaveError(null)
     const { data, error } = await supabase
@@ -69,8 +65,9 @@ export default function Contacts() {
         met_at: metAt.trim() || null,
         note: note.trim() || null,
         linkedin_url: linkedin.trim() || null,
-        met_date: todayLocal(),
+        met_date: metDate,
         followed_up: false,
+        is_priority: isPriority,
       })
       .select()
       .single()
@@ -81,19 +78,41 @@ export default function Contacts() {
     setMetAt('')
     setNote('')
     setLinkedin('')
+    setMetDate(todayLocal())
+    setIsPriority(false)
   }
 
-  async function toggle(c: Contact) {
-    const next = !c.followed_up
-    setContacts((prev) => prev.map((x) => (x.id === c.id ? { ...x, followed_up: next } : x)))
-    const { error } = await supabase.from('contacts').update({ followed_up: next }).eq('id', c.id)
+  async function toggleField(c: Contact, field: 'followed_up' | 'is_priority', errKey: MsgKey) {
+    const next = !c[field]
+    setListError(null)
+    patchLocal(c.id, { [field]: next })
+    const { error } = await supabase.from('contacts').update({ [field]: next }).eq('id', c.id)
     if (error) {
-      setContacts((prev) => prev.map((x) => (x.id === c.id ? { ...x, followed_up: !next } : x)))
-      setLoadError({ key: 'toggleError', detail: error.message })
+      patchLocal(c.id, { [field]: !next })
+      setListError({ key: errKey, detail: error.message })
     }
   }
 
-  const sorted = sortContacts(contacts)
+  async function updateContact(c: Contact, fields: ContactEdit): Promise<boolean> {
+    setListError(null)
+    const { error } = await supabase.from('contacts').update(fields).eq('id', c.id)
+    if (error) {
+      setListError({ key: 'updateError', detail: error.message })
+      return false
+    }
+    patchLocal(c.id, fields)
+    return true
+  }
+
+  async function deleteContact(c: Contact) {
+    if (!window.confirm(t('confirmDelete'))) return
+    setListError(null)
+    const { error } = await supabase.from('contacts').delete().eq('id', c.id)
+    if (error) return setListError({ key: 'deleteError', detail: error.message })
+    setContacts((prev) => prev.filter((x) => x.id !== c.id))
+  }
+
+  const visible = sortContacts(priorityOnly ? contacts.filter((c) => c.is_priority) : contacts)
 
   return (
     <>
@@ -107,51 +126,48 @@ export default function Contacts() {
           value={linkedin}
           onChange={(e) => setLinkedin(e.target.value)}
         />
+        <label className="field">
+          <span>{t('metDate')}</span>
+          <input type="date" value={metDate} onChange={(e) => setMetDate(e.target.value)} required />
+        </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={isPriority} onChange={(e) => setIsPriority(e.target.checked)} />
+          <span>★ {t('priority')}</span>
+        </label>
         {saveError && <p className="error">{t(saveError.key)}: {saveError.detail}</p>}
-        <button type="submit" disabled={saving || !name.trim()}>
+        <button type="submit" disabled={saving || !name.trim() || !metDate}>
           {saving ? t('saving') : t('save')}
         </button>
       </form>
 
-      {loadError && <p className="error">{t(loadError.key)}: {loadError.detail}</p>}
+      <div className="toolbar">
+        <button
+          className={`pill filter${priorityOnly ? ' on' : ''}`}
+          onClick={() => setPriorityOnly((v) => !v)}
+          aria-pressed={priorityOnly}
+        >
+          ★ {t('priorityOnly')}
+        </button>
+      </div>
+
+      {listError && <p className="error">{t(listError.key)}: {listError.detail}</p>}
       {loading ? (
         <p className="muted">{t('loading')}</p>
-      ) : sorted.length === 0 && !loadError ? (
-        <p className="muted empty">{t('empty')}</p>
+      ) : visible.length === 0 ? (
+        !listError && <p className="muted empty">{priorityOnly ? t('emptyPriority') : t('empty')}</p>
       ) : (
         <ul className="list">
-          {sorted.map((c) => {
-            const overdue = isOverdue(c)
-            return (
-              <li key={c.id} className={`card contact${overdue ? ' overdue' : ''}${c.followed_up ? ' done' : ''}`}>
-                <div className="contact-body">
-                  <div className="contact-top">
-                    <strong>{c.name}</strong>
-                    {overdue && <span className="badge">⚠ {t('needsFollowUp')}</span>}
-                  </div>
-                  <div className="muted small">
-                    {c.met_date.slice(0, 10)}
-                    {c.met_at && ` · ${c.met_at}`}
-                  </div>
-                  {c.note && <p className="note">{c.note}</p>}
-                  {c.linkedin_url && (
-                    <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="small">
-                      LinkedIn
-                    </a>
-                  )}
-                </div>
-                <button
-                  className={`check${c.followed_up ? ' on' : ''}`}
-                  onClick={() => toggle(c)}
-                  aria-pressed={c.followed_up}
-                  aria-label={c.followed_up ? t('unmarkDone') : t('markDone')}
-                  title={c.followed_up ? t('done') : t('notDone')}
-                >
-                  ✓
-                </button>
-              </li>
-            )
-          })}
+          {visible.map((c) => (
+            <ContactCard
+              key={c.id}
+              contact={c}
+              overdue={isOverdue(c)}
+              onToggleFollowUp={() => toggleField(c, 'followed_up', 'toggleError')}
+              onTogglePriority={() => toggleField(c, 'is_priority', 'priorityError')}
+              onUpdate={(fields) => updateContact(c, fields)}
+              onDelete={() => deleteContact(c)}
+            />
+          ))}
         </ul>
       )}
     </>

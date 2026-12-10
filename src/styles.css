@@ -81,3 +81,29 @@ button.pill {
   background: #fff; color: #c4c9d1; border: 2px solid #d1d5db; font-size: 20px;
 }
 .check.on { background: #16a34a; border-color: #16a34a; color: #fff; }
+
+/* date field, checkbox, filter */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field span { font-size: 14px; font-weight: 600; color: #4b5563; }
+.checkbox { display: flex; align-items: center; gap: 10px; font-size: 16px; color: #374151; cursor: pointer; }
+.checkbox input { width: 20px; height: 20px; accent-color: #f59e0b; }
+.toolbar { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+button.pill.filter.on { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+
+/* card layout with actions */
+.contact { flex-direction: column; align-items: stretch; gap: 12px; }
+.contact-main { display: flex; gap: 16px; align-items: flex-start; }
+.contact.priority:not(.overdue) { border-color: #fcd34d; }
+.contact-toggles { display: flex; gap: 8px; flex-shrink: 0; }
+.contact-actions {
+  display: flex; justify-content: flex-end; gap: 4px;
+  border-top: 1px solid #f0f1f3; padding-top: 8px; margin-bottom: -8px;
+}
+.contact-actions button.link { font-size: 14px; padding: 6px 10px; }
+button.link.danger { color: #b91c1c; }
+.star {
+  width: 46px; height: 46px; padding: 0; border-radius: 50%; flex-shrink: 0;
+  background: #fff; color: #c4c9d1; border: 2px solid #d1d5db; font-size: 20px;
+}
+.star.on { background: #fef3c7; border-color: #f59e0b; color: #f59e0b; }
+.edit-form { display: flex; flex-direction: column; gap: 12px; }

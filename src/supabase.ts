@@ -18,5 +18,6 @@ export type Contact = {
   linkedin_url: string | null
   met_date: string
   followed_up: boolean
+  is_priority: boolean
   created_at: string
 }
