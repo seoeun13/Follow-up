@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { supabase, type Contact } from './supabase'
 import { useI18n, type MsgKey } from './i18n'
 import { daysSince, todayLocal } from './dates'
 import ContactCard, { type ContactEdit } from './ContactCard'
 import TagInput from './TagInput'
 import { normalizeTags } from './tags'
+import { cardToNote, scanBusinessCard, ScanError } from './scanCard'
 
 const OVERDUE_DAYS = 3
 
@@ -41,6 +42,9 @@ export default function Contacts() {
   const [tagDraft, setTagDraft] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<Err | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [scanMsg, setScanMsg] = useState<{ key: MsgKey; ok: boolean } | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     supabase
@@ -57,6 +61,25 @@ export default function Contacts() {
 
   const patchLocal = (id: string, fields: Partial<Contact>) =>
     setContacts((prev) => prev.map((x) => (x.id === id ? { ...x, ...fields } : x)))
+
+  async function onScan(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // drop the file reference; the image is only used for this scan
+    if (!file) return
+    setScanning(true)
+    setScanMsg(null)
+    try {
+      const card = await scanBusinessCard(file)
+      if (card.name) setName(card.name)
+      const line = cardToNote(card)
+      if (line) setNote(line)
+      setScanMsg({ key: 'scanFilled', ok: true })
+    } catch (err) {
+      setScanMsg({ key: err instanceof ScanError ? err.key : 'scanErrFailed', ok: false })
+    } finally {
+      setScanning(false)
+    }
+  }
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
@@ -88,6 +111,7 @@ export default function Contacts() {
     setIsPriority(false)
     setTags([])
     setTagDraft('')
+    setScanMsg(null)
   }
 
   async function toggleField(c: Contact, field: 'followed_up' | 'is_priority', errKey: MsgKey) {
@@ -144,6 +168,29 @@ export default function Contacts() {
   return (
     <>
       <form className="card form" onSubmit={onSave}>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={onScan}
+          hidden
+        />
+        <button
+          type="button"
+          className="secondary scan-btn"
+          onClick={() => fileRef.current?.click()}
+          disabled={scanning}
+        >
+          {scanning ? (
+            <>
+              <span className="spinner" aria-hidden="true" /> {t('scanning')}
+            </>
+          ) : (
+            t('scanCard')
+          )}
+        </button>
+        {scanMsg && <p className={scanMsg.ok ? 'notice' : 'error'}>{t(scanMsg.key)}</p>}
         <input placeholder={t('name')} value={name} onChange={(e) => setName(e.target.value)} required />
         <input placeholder={t('metAt')} value={metAt} onChange={(e) => setMetAt(e.target.value)} />
         <input placeholder={t('note')} value={note} onChange={(e) => setNote(e.target.value)} />
