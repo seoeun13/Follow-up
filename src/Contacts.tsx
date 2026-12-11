@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase, type Contact } from './supabase'
 import { useI18n, type MsgKey } from './i18n'
 import { daysSince, todayLocal } from './dates'
 import ContactCard, { type ContactEdit } from './ContactCard'
+import TagInput from './TagInput'
+import { normalizeTags } from './tags'
 
 const OVERDUE_DAYS = 3
 
@@ -27,6 +29,7 @@ export default function Contacts() {
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState<Err | null>(null)
   const [priorityOnly, setPriorityOnly] = useState(false)
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
 
   const [name, setName] = useState('')
   const [metAt, setMetAt] = useState('')
@@ -34,6 +37,8 @@ export default function Contacts() {
   const [linkedin, setLinkedin] = useState('')
   const [metDate, setMetDate] = useState(todayLocal)
   const [isPriority, setIsPriority] = useState(false)
+  const [tags, setTags] = useState<string[]>([])
+  const [tagDraft, setTagDraft] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<Err | null>(null)
 
@@ -68,6 +73,7 @@ export default function Contacts() {
         met_date: metDate,
         followed_up: false,
         is_priority: isPriority,
+        tags: normalizeTags([...tags, tagDraft]),
       })
       .select()
       .single()
@@ -80,6 +86,8 @@ export default function Contacts() {
     setLinkedin('')
     setMetDate(todayLocal())
     setIsPriority(false)
+    setTags([])
+    setTagDraft('')
   }
 
   async function toggleField(c: Contact, field: 'followed_up' | 'is_priority', errKey: MsgKey) {
@@ -112,7 +120,26 @@ export default function Contacts() {
     setContacts((prev) => prev.filter((x) => x.id !== c.id))
   }
 
-  const visible = sortContacts(priorityOnly ? contacts.filter((c) => c.is_priority) : contacts)
+  // Tag counts across all contacts, most used first.
+  const tagCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const c of contacts) for (const tag of c.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [contacts])
+
+  // Ignore selected tags that no longer exist (e.g. after an edit or delete).
+  const activeTags = selectedTags.filter((tag) => tagCounts.some(([x]) => x === tag))
+
+  const toggleTag = (tag: string) =>
+    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]))
+
+  const visible = sortContacts(
+    contacts.filter(
+      (c) =>
+        (!priorityOnly || c.is_priority) &&
+        activeTags.every((tag) => (c.tags ?? []).includes(tag)),
+    ),
+  )
 
   return (
     <>
@@ -134,6 +161,7 @@ export default function Contacts() {
           <input type="checkbox" checked={isPriority} onChange={(e) => setIsPriority(e.target.checked)} />
           <span>★ {t('priority')}</span>
         </label>
+        <TagInput tags={tags} onChange={setTags} draft={tagDraft} onDraftChange={setTagDraft} />
         {saveError && <p className="error">{t(saveError.key)}: {saveError.detail}</p>}
         <button type="submit" disabled={saving || !name.trim() || !metDate}>
           {saving ? t('saving') : t('save')}
@@ -150,11 +178,40 @@ export default function Contacts() {
         </button>
       </div>
 
+      {tagCounts.length > 0 && (
+        <div className="chips tag-filter" role="group" aria-label={t('tagFilterLabel')}>
+          <button
+            className={`chip filter-chip${activeTags.length === 0 ? ' on' : ''}`}
+            onClick={() => setSelectedTags([])}
+            aria-pressed={activeTags.length === 0}
+          >
+            {t('allTags')}
+          </button>
+          {tagCounts.map(([tag, count]) => {
+            const on = activeTags.includes(tag)
+            return (
+              <button
+                key={tag}
+                className={`chip filter-chip${on ? ' on' : ''}`}
+                onClick={() => toggleTag(tag)}
+                aria-pressed={on}
+              >
+                #{tag} <span className="count">{count}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {listError && <p className="error">{t(listError.key)}: {listError.detail}</p>}
       {loading ? (
         <p className="muted">{t('loading')}</p>
       ) : visible.length === 0 ? (
-        !listError && <p className="muted empty">{priorityOnly ? t('emptyPriority') : t('empty')}</p>
+        !listError && (
+          <p className="muted empty">
+            {activeTags.length > 0 ? t('emptyFiltered') : priorityOnly ? t('emptyPriority') : t('empty')}
+          </p>
+        )
       ) : (
         <ul className="list">
           {visible.map((c) => (

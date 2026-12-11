@@ -19,5 +19,6 @@ export type Contact = {
   met_date: string
   followed_up: boolean
   is_priority: boolean
+  tags: string[]
   created_at: string
 }

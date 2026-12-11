@@ -43,6 +43,13 @@ const dict = {
     deleteError: '삭제하지 못했습니다',
     priorityError: '중요 표시를 바꾸지 못했습니다',
     emptyPriority: '중요 표시한 사람이 없습니다.',
+    tags: '태그',
+    tagsPlaceholder: '태그 입력 후 Enter, 쉼표, 스페이스',
+    tagsMax: '태그는 최대 10개까지',
+    removeTag: '태그 삭제',
+    allTags: '전체 보기',
+    tagFilterLabel: '태그로 필터',
+    emptyFiltered: '조건에 맞는 사람이 없습니다.',
   },
   en: {
     loading: 'Loading…',
@@ -84,6 +91,13 @@ const dict = {
     deleteError: "Couldn't delete",
     priorityError: "Couldn't change importance",
     emptyPriority: 'No important contacts yet.',
+    tags: 'Tags',
+    tagsPlaceholder: 'Type a tag, then Enter, comma or space',
+    tagsMax: 'Up to 10 tags',
+    removeTag: 'Remove tag',
+    allTags: 'Show all',
+    tagFilterLabel: 'Filter by tag',
+    emptyFiltered: 'No one matches these filters.',
   },
 } as const
 

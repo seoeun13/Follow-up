@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import type { Contact } from './supabase'
 import { useI18n } from './i18n'
+import TagInput from './TagInput'
+import { normalizeTags } from './tags'
 
-export type ContactEdit = Pick<Contact, 'name' | 'met_at' | 'note' | 'linkedin_url' | 'met_date'>
+export type ContactEdit = Pick<Contact, 'name' | 'met_at' | 'note' | 'linkedin_url' | 'met_date' | 'tags'>
 
 type Props = {
   contact: Contact
@@ -29,6 +31,8 @@ export default function ContactCard({
   const [note, setNote] = useState('')
   const [linkedin, setLinkedin] = useState('')
   const [metDate, setMetDate] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const [tagDraft, setTagDraft] = useState('')
 
   function startEdit() {
     setName(c.name)
@@ -36,6 +40,8 @@ export default function ContactCard({
     setNote(c.note ?? '')
     setLinkedin(c.linkedin_url ?? '')
     setMetDate(c.met_date.slice(0, 10))
+    setTags(c.tags ?? [])
+    setTagDraft('')
     setEditing(true)
   }
 
@@ -49,6 +55,7 @@ export default function ContactCard({
       note: note.trim() || null,
       linkedin_url: linkedin.trim() || null,
       met_date: metDate,
+      tags: normalizeTags([...tags, tagDraft]),
     })
     setSaving(false)
     if (ok) setEditing(false)
@@ -66,6 +73,7 @@ export default function ContactCard({
             <span>{t('metDate')}</span>
             <input type="date" value={metDate} onChange={(e) => setMetDate(e.target.value)} required />
           </label>
+          <TagInput tags={tags} onChange={setTags} draft={tagDraft} onDraftChange={setTagDraft} />
           <div className="row">
             <button type="submit" disabled={saving || !name.trim() || !metDate}>
               {saving ? t('saving') : t('save')}
@@ -94,6 +102,15 @@ export default function ContactCard({
             {c.met_at && ` · ${c.met_at}`}
           </div>
           {c.note && <p className="note">{c.note}</p>}
+          {c.tags?.length > 0 && (
+            <div className="chips">
+              {c.tags.map((tag) => (
+                <span key={tag} className="chip small-chip">
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
           {c.linkedin_url && (
             <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="small">
               LinkedIn
