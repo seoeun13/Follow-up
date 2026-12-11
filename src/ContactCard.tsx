@@ -2,13 +2,20 @@ import { useState, type FormEvent } from 'react'
 import type { Contact } from './supabase'
 import { useI18n } from './i18n'
 import TagInput from './TagInput'
+import FollowUpPicker from './FollowUpPicker'
 import { normalizeTags } from './tags'
+import { daysSince, formatShortDate, timestampToLocalDate } from './dates'
+import { buildIcs, downloadIcs } from './ics'
 
-export type ContactEdit = Pick<Contact, 'name' | 'met_at' | 'note' | 'linkedin_url' | 'met_date' | 'tags'>
+export type ContactEdit = Pick<
+  Contact,
+  'name' | 'met_at' | 'note' | 'linkedin_url' | 'met_date' | 'tags' | 'follow_up_date'
+>
 
 type Props = {
   contact: Contact
-  overdue: boolean
+  needsFollowUp: boolean
+  tagSuggestions: string[]
   onToggleFollowUp: () => void
   onTogglePriority: () => void
   onUpdate: (fields: ContactEdit) => Promise<boolean>
@@ -17,13 +24,14 @@ type Props = {
 
 export default function ContactCard({
   contact: c,
-  overdue,
+  needsFollowUp,
+  tagSuggestions,
   onToggleFollowUp,
   onTogglePriority,
   onUpdate,
   onDelete,
 }: Props) {
-  const { t } = useI18n()
+  const { t, tf, lang } = useI18n()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState('')
@@ -33,6 +41,7 @@ export default function ContactCard({
   const [metDate, setMetDate] = useState('')
   const [tags, setTags] = useState<string[]>([])
   const [tagDraft, setTagDraft] = useState('')
+  const [followUpDate, setFollowUpDate] = useState('')
 
   function startEdit() {
     setName(c.name)
@@ -42,6 +51,7 @@ export default function ContactCard({
     setMetDate(c.met_date.slice(0, 10))
     setTags(c.tags ?? [])
     setTagDraft('')
+    setFollowUpDate(c.follow_up_date?.slice(0, 10) ?? '')
     setEditing(true)
   }
 
@@ -56,9 +66,28 @@ export default function ContactCard({
       linkedin_url: linkedin.trim() || null,
       met_date: metDate,
       tags: normalizeTags([...tags, tagDraft]),
+      follow_up_date: followUpDate || null,
     })
     setSaving(false)
     if (ok) setEditing(false)
+  }
+
+  function addToCalendar() {
+    if (!c.follow_up_date) return
+    const description = [
+      c.met_at ? `${t('icsMetAt')}: ${c.met_at}` : '',
+      c.note ? `${t('icsNote')}: ${c.note}` : '',
+      c.linkedin_url ?? '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const ics = buildIcs({
+      uid: `${c.id}-${c.follow_up_date.slice(0, 10)}@followup`,
+      date: c.follow_up_date,
+      summary: tf('icsSummary', { name: c.name }),
+      description,
+    })
+    downloadIcs(`followup-${c.name}-${c.follow_up_date.slice(0, 10)}`, ics)
   }
 
   if (editing) {
@@ -73,7 +102,14 @@ export default function ContactCard({
             <span>{t('metDate')}</span>
             <input type="date" value={metDate} onChange={(e) => setMetDate(e.target.value)} required />
           </label>
-          <TagInput tags={tags} onChange={setTags} draft={tagDraft} onDraftChange={setTagDraft} />
+          <TagInput
+            tags={tags}
+            onChange={setTags}
+            draft={tagDraft}
+            onDraftChange={setTagDraft}
+            suggestions={tagSuggestions}
+          />
+          <FollowUpPicker value={followUpDate} onChange={setFollowUpDate} />
           <div className="row">
             <button type="submit" disabled={saving || !name.trim() || !metDate}>
               {saving ? t('saving') : t('save')}
@@ -87,20 +123,45 @@ export default function ContactCard({
     )
   }
 
+  // Follow-up date pill: highlighted when due today or late (and not done yet).
+  let due: { cls: string; parts: string[] } | null = null
+  if (c.follow_up_date) {
+    const late = daysSince(c.follow_up_date)
+    const dateText = formatShortDate(c.follow_up_date, lang)
+    if (c.followed_up) due = { cls: 'due-done', parts: [dateText] }
+    else if (late === 0) due = { cls: 'due-now', parts: [t('dueToday'), dateText] }
+    else if (late > 0) due = { cls: 'due-now', parts: [tf('dueLate', { n: late }), dateText] }
+    else due = { cls: 'due-later', parts: [dateText, tf('dueIn', { n: -late })] }
+  }
+
   return (
     <li
-      className={`card contact${overdue ? ' overdue' : ''}${c.is_priority ? ' priority' : ''}${c.followed_up ? ' done' : ''}`}
+      className={`card contact${needsFollowUp ? ' overdue' : ''}${c.is_priority ? ' priority' : ''}${c.followed_up ? ' done' : ''}`}
     >
       <div className="contact-main">
         <div className="contact-body">
           <div className="contact-top">
             <strong>{c.name}</strong>
-            {overdue && <span className="badge">⚠ {t('needsFollowUp')}</span>}
+            {needsFollowUp && <span className="badge">⚠ {t('needsFollowUp')}</span>}
           </div>
           <div className="muted small">
             {c.met_date.slice(0, 10)}
             {c.met_at && ` · ${c.met_at}`}
           </div>
+          {due && (
+            <div
+              className={`due ${due.cls}`}
+              title={t('followUpDate')}
+              aria-label={`${t('followUpDate')}: ${due.parts.join(', ')}`}
+            >
+              {due.parts.map((part, i) => (
+                <span key={i} className="nowrap" aria-hidden="true">
+                  {i === 0 ? '📅 ' : ' · '}
+                  {part}
+                </span>
+              ))}
+            </div>
+          )}
           {c.note && <p className="note">{c.note}</p>}
           {c.tags?.length > 0 && (
             <div className="chips">
@@ -115,6 +176,11 @@ export default function ContactCard({
             <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="small">
               LinkedIn
             </a>
+          )}
+          {c.last_followed_up_at && (
+            <div className="muted small">
+              ✓ {t('lastFollowedUp')}: {timestampToLocalDate(c.last_followed_up_at)}
+            </div>
           )}
         </div>
         <div className="contact-toggles">
@@ -139,6 +205,11 @@ export default function ContactCard({
         </div>
       </div>
       <div className="contact-actions">
+        {c.follow_up_date && (
+          <button className="link cal" onClick={addToCalendar}>
+            📅 {t('addToCalendar')}
+          </button>
+        )}
         <button className="link" onClick={startEdit}>
           {t('edit')}
         </button>
