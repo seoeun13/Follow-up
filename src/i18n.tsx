@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { storageGet, storageSet } from './storage'
 
 export type Lang = 'ko' | 'en'
 
@@ -58,6 +59,26 @@ const dict = {
     scanErrImage: '이미지를 읽을 수 없습니다. 다른 사진으로 시도해 주세요.',
     scanErrTooLarge: '이미지가 너무 큽니다.',
     scanErrUnauthorized: '로그인이 필요합니다. 다시 로그인해 주세요.',
+    followUpDate: '팔로업 예정일',
+    followUpOptional: '선택 사항',
+    followTomorrow: '내일',
+    follow3Days: '3일 뒤',
+    follow1Week: '1주 뒤',
+    followCustom: '직접 선택',
+    clearDate: '지우기',
+    dueToday: '오늘 팔로업',
+    dueLate: '{n}일 지연',
+    dueIn: '{n}일 뒤',
+    lastFollowedUp: '마지막 팔로업',
+    dueFilter: '오늘/지연',
+    more: '더 보기',
+    less: '접기',
+    frequentTags: '자주 쓰는 태그',
+    addTag: '태그 추가',
+    addToCalendar: '캘린더에 추가',
+    icsSummary: '팔로업: {name}',
+    icsMetAt: '만난 곳',
+    icsNote: '메모',
   },
   en: {
     loading: 'Loading…',
@@ -114,6 +135,26 @@ const dict = {
     scanErrImage: "Couldn't read this image. Try another photo.",
     scanErrTooLarge: 'The image is too large.',
     scanErrUnauthorized: 'Please log in again.',
+    followUpDate: 'Follow-up date',
+    followUpOptional: 'Optional',
+    followTomorrow: 'Tomorrow',
+    follow3Days: 'In 3 days',
+    follow1Week: 'In 1 week',
+    followCustom: 'Pick a date',
+    clearDate: 'Clear',
+    dueToday: 'Follow up today',
+    dueLate: '{n}d overdue',
+    dueIn: 'in {n}d',
+    lastFollowedUp: 'Last followed up',
+    dueFilter: 'Today/Overdue',
+    more: 'More',
+    less: 'Less',
+    frequentTags: 'Frequent tags',
+    addTag: 'Add tag',
+    addToCalendar: 'Add to calendar',
+    icsSummary: 'Follow up: {name}',
+    icsMetAt: 'Met at',
+    icsNote: 'Note',
   },
 } as const
 
@@ -122,22 +163,30 @@ export type MsgKey = keyof (typeof dict)['ko']
 const STORAGE_KEY = 'followup.lang'
 
 function initialLang(): Lang {
-  const saved = localStorage.getItem(STORAGE_KEY)
+  const saved = storageGet(STORAGE_KEY)
   if (saved === 'ko' || saved === 'en') return saved
   return navigator.language.toLowerCase().startsWith('ko') ? 'ko' : 'en'
 }
 
-type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (k: MsgKey) => string }
+type Ctx = {
+  lang: Lang
+  setLang: (l: Lang) => void
+  t: (k: MsgKey) => string
+  /** t() with {placeholder} substitution */
+  tf: (k: MsgKey, vars: Record<string, string | number>) => string
+}
 const I18nContext = createContext<Ctx | null>(null)
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Lang>(initialLang)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, lang)
+    storageSet(STORAGE_KEY, lang)
     document.documentElement.lang = lang
   }, [lang])
   const t = (k: MsgKey) => dict[lang][k]
-  return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>
+  const tf = (k: MsgKey, vars: Record<string, string | number>) =>
+    dict[lang][k].replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m))
+  return <I18nContext.Provider value={{ lang, setLang, t, tf }}>{children}</I18nContext.Provider>
 }
 
 export function useI18n() {

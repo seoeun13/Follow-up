@@ -20,5 +20,7 @@ export type Contact = {
   followed_up: boolean
   is_priority: boolean
   tags: string[]
+  follow_up_date: string | null
+  last_followed_up_at: string | null
   created_at: string
 }

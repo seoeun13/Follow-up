@@ -8,11 +8,13 @@ type Props = {
   /** Unconfirmed text. Kept by the parent so it can be included on save. */
   draft: string
   onDraftChange: (draft: string) => void
+  /** Most-used tags, shown as one-tap chips under the input. */
+  suggestions?: string[]
 }
 
 const SEPARATOR = /[,\s]+/
 
-export default function TagInput({ tags, onChange, draft, onDraftChange: setDraft }: Props) {
+export default function TagInput({ tags, onChange, draft, onDraftChange: setDraft, suggestions = [] }: Props) {
   const { t } = useI18n()
   const full = tags.length >= MAX_TAGS
 
@@ -71,6 +73,26 @@ export default function TagInput({ tags, onChange, draft, onDraftChange: setDraf
           aria-label={t('tags')}
         />
       </div>
+      {suggestions.length > 0 && (
+        <div className="chips suggest" role="group" aria-label={t('frequentTags')}>
+          <span className="suggest-label">{t('frequentTags')}</span>
+          {suggestions.map((tag) => {
+            const added = tags.includes(tag)
+            return (
+              <button
+                key={tag}
+                type="button"
+                className={`chip suggest-chip${added ? ' added' : ''}`}
+                disabled={added || full}
+                onClick={() => commit([tag])}
+                aria-label={`${t('addTag')}: ${tag}`}
+              >
+                {added ? '✓' : '+'} #{tag}
+              </button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
